@@ -112,6 +112,19 @@ export class WardrobeService {
     };
   }
 
+  // Everything the user owns, flattened for the outfit engine.
+  async listGarments(userId: string) {
+    const rows = await this.itemQuery().select.where(
+      and(eq(items.userId, userId), isNull(items.deletedAt)),
+    );
+    return rows.map(({ item, category, lastWornOn }) => ({
+      ...item,
+      slot: category.slot,
+      category: category.slug,
+      lastWornOn,
+    }));
+  }
+
   async get(userId: string, id: string) {
     const [row] = await this.itemQuery().select.where(
       and(this.owned(userId, id), isNull(items.deletedAt)),

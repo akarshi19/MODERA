@@ -128,3 +128,28 @@ export const wearLogs = pgTable(
   },
   (table) => [primaryKey({ columns: [table.itemId, table.wornOn] })],
 );
+
+// A combination the user kept or rated. "signature" is the sorted item ids, so
+// the same combination cannot be stored twice.
+export const outfits = pgTable(
+  'outfits',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    itemIds: uuid('item_ids').array().notNull(),
+    signature: text('signature').notNull(),
+    occasion: text('occasion'),
+    reaction: smallint('reaction'),
+    isSaved: boolean('is_saved').notNull().default(true),
+    createdAt,
+  },
+  (table) => [
+    uniqueIndex('outfits_user_signature_unique').on(
+      table.userId,
+      table.signature,
+    ),
+    check('outfits_reaction', sql`${table.reaction} in (-1, 1)`),
+  ],
+);

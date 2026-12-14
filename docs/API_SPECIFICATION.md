@@ -279,3 +279,4 @@ Until cloud storage is added, photos are uploaded to the API and kept on local d
 - `GET /wardrobe/items/{id}/image?size=display|thumbnail`
 
 These replace the `/uploads` endpoints. Items report `hasImage` instead of signed URLs, and filters use `occasion` (a name) instead of `occasionId`.
+- Outfits: `POST /outfits/generate` takes `occasion` (a name), `season` and `limit`. Feedback is stored on the outfit row (`reaction`); `DELETE /outfits/{id}` removes it. Shoes are optional, with a warning when there are none.
