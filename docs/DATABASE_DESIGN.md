@@ -294,3 +294,12 @@ Storage is **not** part of a database transaction. Order the steps so a failure 
 ## 9. Migration rules
 
 Generate with drizzle-kit, **read the SQL**, commit it. Never edit an applied migration. Seeds for `categories` and `occasions` are idempotent (`ON CONFLICT DO NOTHING`).
+
+## 10. Current implementation
+
+I simplified these for the first version:
+
+- `colors`, `seasons` and `occasions` are `text[]` columns on `wardrobe_items`, not separate tables.
+- A photo is a folder id (`image_id`) on the item; there is no `images` table yet.
+- `categories` is flat (no `parent_id`), and there are no `profiles` yet.
+- Items are created complete; there is no draft status.
