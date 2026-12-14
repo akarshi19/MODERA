@@ -1,7 +1,13 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
+  check,
+  date,
   index,
+  numeric,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -47,4 +53,78 @@ export const sessions = pgTable(
     createdAt,
   },
   (table) => [index('sessions_user_id_index').on(table.userId)],
+);
+
+// Lookup table, filled by a seed migration. "slot" is where a garment is worn.
+export const categories = pgTable('categories', {
+  id: smallint('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  slot: text('slot').notNull(),
+});
+
+// Colours, seasons and occasions are short lists always read with the item,
+// so they are arrays here rather than separate tables.
+const textList = (name: string) =>
+  text(name)
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`);
+
+export const wardrobeItems = pgTable(
+  'wardrobe_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    categoryId: smallint('category_id')
+      .notNull()
+      .references(() => categories.id),
+    name: text('name').notNull(),
+    colors: textList('colors'),
+    seasons: textList('seasons'),
+    occasions: textList('occasions'),
+    pattern: text('pattern'),
+    brand: text('brand'),
+    notes: text('notes'),
+    formality: smallint('formality').notNull().default(3),
+    warmth: smallint('warmth').notNull().default(3),
+    availability: text('availability').notNull().default('available'),
+    purchasePrice: numeric('purchase_price', { precision: 10, scale: 2 }),
+    isFavorite: boolean('is_favorite').notNull().default(false),
+    // Name of the folder that holds this item's photo, if it has one.
+    imageId: uuid('image_id'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt,
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index('wardrobe_items_user_created_index').on(
+      table.userId,
+      table.createdAt,
+    ),
+    check('wardrobe_items_formality', sql`${table.formality} between 1 and 5`),
+    check('wardrobe_items_warmth', sql`${table.warmth} between 1 and 5`),
+    check(
+      'wardrobe_items_availability',
+      sql`${table.availability} in ('available', 'laundry', 'repair', 'stored')`,
+    ),
+  ],
+);
+
+// The primary key makes logging the same day twice harmless.
+export const wearLogs = pgTable(
+  'wear_logs',
+  {
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => wardrobeItems.id, { onDelete: 'cascade' }),
+    wornOn: date('worn_on').notNull(),
+    createdAt,
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.wornOn] })],
 );

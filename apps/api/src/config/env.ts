@@ -14,6 +14,8 @@ const envSchema = z.object({
     .default('http://localhost:3000')
     .transform((list) => list.split(',').map((origin) => origin.trim())),
   ALLOW_REGISTRATION: z.stringbool().default(true),
+  // Where photos are kept, relative to the folder the API runs in.
+  STORAGE_DIR: z.string().min(1).default('uploads'),
 });
 
 export type Env = z.infer<typeof envSchema>;

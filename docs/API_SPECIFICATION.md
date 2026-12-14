@@ -270,3 +270,12 @@ The reference board is assembled in the browser from `items`. Image URLs are met
 
 ## 13. BYOK (Phase 10, outline only)
 `GET /account/api-keys` (hints only), `PUT /account/api-keys/{provider}`, `DELETE /account/api-keys/{provider}`. A stored key is never returned.
+
+## 14. Current implementation
+
+Until cloud storage is added, photos are uploaded to the API and kept on local disk:
+
+- `PUT /wardrobe/items/{id}/image` (multipart field `photo`, JPEG, PNG or WebP, 10 MB)
+- `GET /wardrobe/items/{id}/image?size=display|thumbnail`
+
+These replace the `/uploads` endpoints. Items report `hasImage` instead of signed URLs, and filters use `occasion` (a name) instead of `occasionId`.
