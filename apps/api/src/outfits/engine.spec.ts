@@ -50,6 +50,19 @@ describe('outfit engine', () => {
     ]);
   });
 
+  it('ranks avoided colours lower', () => {
+    const colored = [
+      garment('a-red', 'top', { colors: ['red'] }),
+      garment('b-blue', 'top', { colors: ['blue'] }),
+      garment('jeans', 'bottom'),
+    ];
+    const result = generateOutfits(colored, [], {
+      ...request,
+      avoidedColors: ['red'],
+    });
+    expect(ids(result)).toEqual(['b-blue+jeans', 'a-red+jeans']);
+  });
+
   it('leaves out items that are wrong for the season', () => {
     const summerOnly = [
       garment('tee', 'top', { seasons: ['summer'] }),

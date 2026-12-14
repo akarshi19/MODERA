@@ -1,0 +1,86 @@
+@import 'tailwindcss';
+@import './motion.css';
+
+/* Colours live in variables, so light and dark share every component. */
+:root {
+  --bg: #f8f3ed;
+  --surface: #fffbf7;
+  --soft: #f0e8de;
+  --line: #e4d9cc;
+  --ink: #2a201a;
+  --muted: #7d6e61;
+  --button: #2f231c;
+  --button-ink: #fbf6f0;
+  --accent: #9a6b3f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #1a1511;
+    --surface: #241e19;
+    --soft: #2e2620;
+    --line: #3c322a;
+    --ink: #f3ebe1;
+    --muted: #ab9c8d;
+    --button: #d0ab82;
+    --button-ink: #22190f;
+    --accent: #d0ab82;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #1a1511;
+  --surface: #241e19;
+  --soft: #2e2620;
+  --line: #3c322a;
+  --ink: #f3ebe1;
+  --muted: #ab9c8d;
+  --button: #d0ab82;
+  --button-ink: #22190f;
+  --accent: #d0ab82;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-button: var(--button);
+  --color-button-ink: var(--button-ink);
+  --color-accent: var(--accent);
+  --font-serif: var(--font-display), Georgia, serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+@layer components {
+  .btn {
+    @apply bg-button text-button-ink inline-flex cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-outline {
+    @apply border-line bg-surface text-ink hover:bg-soft inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium transition active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .field {
+    @apply border-line bg-surface text-ink placeholder:text-muted focus:border-accent w-full rounded-md border px-3 py-2.5 text-sm transition-shadow outline-none focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_25%,transparent)];
+  }
+  .card {
+    @apply border-line bg-surface rounded-xl border;
+  }
+  .title {
+    @apply font-serif text-3xl;
+  }
+  .chip {
+    @apply border-line text-muted cursor-pointer rounded-full border px-3 py-1 text-xs capitalize transition hover:border-accent active:scale-90 disabled:opacity-40;
+  }
+  .chip[aria-pressed='true'] {
+    @apply border-button bg-button text-button-ink;
+  }
+  .error {
+    @apply rounded-md border border-red-800/30 bg-red-800/10 px-3 py-2 text-sm;
+  }
+}

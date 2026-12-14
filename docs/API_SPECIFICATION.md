@@ -82,7 +82,7 @@ Login failures always say "Invalid email or password". A mobile client sends `"c
 
 ```http
 PATCH /api/v1/profile
-{ "heightCm": 165, "fitPreference": "relaxed", "preferredColors": ["navy","cream"], "budgetMax": "3000.00" }
+{ "heightIn": 65, "fitPreference": "relaxed", "preferredColors": ["navy","cream"], "budgetMax": "3000.00" }
 ```
 Send `null` to clear a field.
 
@@ -280,3 +280,4 @@ Until cloud storage is added, photos are uploaded to the API and kept on local d
 
 These replace the `/uploads` endpoints. Items report `hasImage` instead of signed URLs, and filters use `occasion` (a name) instead of `occasionId`.
 - Outfits: `POST /outfits/generate` takes `occasion` (a name), `season` and `limit`. Feedback is stored on the outfit row (`reaction`); `DELETE /outfits/{id}` removes it. Shoes are optional, with a warning when there are none.
+- Profile: `GET` and `PATCH /profile`; `budgetMin` and `budgetMax` are whole rupees. Preferred and avoided colours affect outfit ranking.

@@ -11,7 +11,7 @@ const envSchema = z.object({
   // Web addresses allowed to send state-changing requests, comma separated.
   ALLOWED_ORIGINS: z
     .string()
-    .default('http://localhost:3000')
+    .default('http://localhost:3100')
     .transform((list) => list.split(',').map((origin) => origin.trim())),
   ALLOW_REGISTRATION: z.stringbool().default(true),
   // Where photos are kept, relative to the folder the API runs in.

@@ -121,6 +121,7 @@ export class WardrobeService {
       ...item,
       slot: category.slot,
       category: category.slug,
+      hasImage: item.imageId !== null,
       lastWornOn,
     }));
   }

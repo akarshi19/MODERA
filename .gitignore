@@ -10,3 +10,4 @@ uploads/
 backups/
 *.onnx
 *.tsbuildinfo
+next-env.d.ts

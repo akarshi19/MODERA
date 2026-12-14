@@ -29,6 +29,27 @@
       "when": 1797249057314,
       "tag": "0003_outfits",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797250723402,
+      "tag": "0004_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797251250983,
+      "tag": "0005_add_height_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797251253456,
+      "tag": "0006_drop_height_cm",
+      "breakpoints": true
     }
   ]
 }
