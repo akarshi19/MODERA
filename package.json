@@ -1,0 +1,18 @@
+{
+  "name": "modera",
+  "version": "1.0.0",
+  "scripts": {
+  },
+  "license": "MIT",
+  "private": true,
+  "engines": {"node": ">=24.0.0"},
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.29.0",
+  "type": "module"
+}

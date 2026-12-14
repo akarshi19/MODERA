@@ -1,0 +1,12 @@
+logs/
+*.log
+.env.local
+.env.production
+.env.*
+node_modules/
+dist/
+.next/
+uploads/
+backups/
+*.
+.onnx
