@@ -3,6 +3,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ProfileModule } from './profile/profile.js';
 import { OutfitsModule } from './outfits/outfits.module.js';
 import { WardrobeModule } from './wardrobe/wardrobe.module.js';
 
@@ -14,6 +15,7 @@ import { WardrobeModule } from './wardrobe/wardrobe.module.js';
     AuthModule,
     WardrobeModule,
     OutfitsModule,
+    ProfileModule,
   ],
 })
 export class AppModule {}

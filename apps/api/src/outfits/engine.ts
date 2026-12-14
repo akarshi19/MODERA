@@ -13,6 +13,7 @@ export interface Garment {
   warmth: number;
   isFavorite: boolean;
   lastWornOn: string | null;
+  hasImage?: boolean;
 }
 
 export interface Rating {
@@ -25,6 +26,8 @@ export interface Request {
   season?: string;
   today: string;
   limit: number;
+  preferredColors?: string[];
+  avoidedColors?: string[];
 }
 
 const WEIGHTS = {
@@ -152,6 +155,16 @@ function freshness(garment: Garment, today: string): number {
   return Math.min(Math.max(days, 0) / 30, 1);
 }
 
+// A nudge from the user's own choices; it never removes an item.
+function preference(garment: Garment, request: Request): number {
+  const has = (colors?: string[]) =>
+    garment.colors.some((color) => colors?.includes(color));
+  let value = garment.isFavorite ? 1 : 0.5;
+  if (has(request.preferredColors)) value += 0.25;
+  if (has(request.avoidedColors)) value -= 0.5;
+  return Math.min(Math.max(value, 0), 1);
+}
+
 function score(
   garments: Garment[],
   request: Request,
@@ -162,7 +175,7 @@ function score(
     color: colorScore(garments),
     formality: formalityScore(garments, request.occasion),
     weather: weatherScore(garments, request.season),
-    preference: average(garments.map((g) => (g.isFavorite ? 1 : 0.5))),
+    preference: average(garments.map((g) => preference(g, request))),
     feedback: pairs.length ? (average(pairs.map(affinity)) + 1) / 2 : 0.5,
     freshness: average(garments.map((g) => freshness(g, request.today))),
   };
@@ -281,6 +294,7 @@ export function generateOutfits(
         itemId: g.id,
         name: g.name,
         slot: g.slot,
+        hasImage: g.hasImage ?? false,
       })),
       score: Math.round(total * 100) / 100,
       reasons: reasonsFor(garments, parts, request),

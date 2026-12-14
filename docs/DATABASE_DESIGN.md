@@ -71,7 +71,7 @@ Legend: PK primary key · FK foreign key · NN not null · U unique.
 | Column | Type | Rules |
 |---|---|---|
 | user_id | uuid | PK and FK users, cascade |
-| height_cm | numeric(5,1) | CHECK 50–260 |
+| height_in | numeric(4,1) | inches, 20–100, checked by the API |
 | chest_cm, waist_cm, hip_cm, inseam_cm | numeric(5,1) | optional, CHECK > 0 |
 | body_shape, fit_preference | text | self-selected |
 | skin_tone, undertone | text | self-described |

@@ -4,6 +4,7 @@ import {
   check,
   date,
   index,
+  integer,
   numeric,
   pgTable,
   primaryKey,
@@ -153,3 +154,27 @@ export const outfits = pgTable(
     check('outfits_reaction', sql`${table.reaction} in (-1, 1)`),
   ],
 );
+
+// One row per user, created the first time they save something. Everything here
+// is described by the user; nothing is guessed from a photo.
+export const profiles = pgTable('profiles', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  heightIn: numeric('height_in', { precision: 4, scale: 1, mode: 'number' }),
+  bodyShape: text('body_shape'),
+  fitPreference: text('fit_preference'),
+  skinTone: text('skin_tone'),
+  undertone: text('undertone'),
+  preferredStyles: textList('preferred_styles'),
+  preferredColors: textList('preferred_colors'),
+  avoidedColors: textList('avoided_colors'),
+  budgetMin: integer('budget_min'),
+  budgetMax: integer('budget_max'),
+  lifestyleNotes: text('lifestyle_notes'),
+  homeCity: text('home_city'),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
