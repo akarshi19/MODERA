@@ -1,12 +1,10 @@
 logs/
 *.log
-.env.local
-.env.production
+!.env.example
 .env.*
 node_modules/
 dist/
 .next/
 uploads/
 backups/
-*.
-.onnx
+*.onnx
