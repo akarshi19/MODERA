@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ENV } from '../config/config.module.js';
 import type { Env } from '../config/env.js';
@@ -30,5 +30,11 @@ export class StorageService {
 
   read(userId: string, imageId: string, name: string): Promise<Buffer> {
     return readFile(join(this.root, userId, imageId, name));
+  }
+
+  // Deletes a whole photo folder, original included. Only used when the owner
+  // deletes a photo on purpose and nothing else points at the folder.
+  remove(userId: string, imageId: string): Promise<void> {
+    return rm(join(this.root, userId, imageId), { recursive: true, force: true });
   }
 }

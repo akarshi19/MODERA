@@ -32,10 +32,72 @@ export const OCCASIONS = [
 ];
 export const AVAILABILITY = ['available', 'laundry', 'repair', 'stored'];
 
+export const SLOTS: Record<string, string> = {
+  top: 'Top',
+  bottom: 'Bottom',
+  outerwear: 'Jacket or coat',
+  one_piece: 'Dress or one-piece',
+  footwear: 'Footwear',
+  bag: 'Bag',
+  jewellery: 'Jewellery',
+  accessory: 'Accessory',
+};
+// The lengths offered for each kind of garment, by where it is worn. The 3D
+// closet hangs the item to the chosen length.
+// What each length is called, with where it ends on the body.
+export const LENGTH_LABELS: Record<GarmentLength, string> = {
+  short: 'Short (crop)',
+  medium: 'Medium (waist)',
+  long: 'Long (below waist)',
+  extra_long: 'Long long (knee or below)',
+  mini: 'Mini',
+  above_knee: 'Above knee',
+  knee: 'Till knee',
+  below_knee: 'Below knee',
+  midi: 'Midi',
+  maxi: 'Maxi',
+  floor: 'Floor',
+};
+
+export const GARMENT_LENGTHS: Record<string, readonly GarmentLength[]> = {
+  top: ['short', 'medium', 'long', 'extra_long'],
+  outerwear: ['short', 'medium', 'long', 'extra_long'],
+  one_piece: ['mini', 'above_knee', 'knee', 'below_knee', 'midi', 'maxi', 'floor'],
+};
+export type GarmentLength = 'short' | 'medium' | 'long' | 'extra_long' | 'mini' | 'above_knee' | 'knee' | 'below_knee' | 'midi' | 'maxi' | 'floor';
+
+// Common sizes offered as suggestions; any text is accepted.
+export const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '28', '30', '32', '34', '36', '38', '40', 'Free size'];
+
+export const MATERIALS = [
+  'cotton',
+  'linen',
+  'silk',
+  'wool',
+  'denim',
+  'leather',
+  'polyester',
+  'rayon',
+  'knit',
+  'velvet',
+  'satin',
+  'chiffon',
+  'synthetic blend',
+];
+
 export interface Category {
   id: number;
   name: string;
+  slug?: string;
   slot: string;
+  // True for a category the person added themselves.
+  custom?: boolean;
+}
+
+export interface CustomColor {
+  id: string;
+  name: string;
+  hex: string;
 }
 
 export interface Item {
@@ -45,15 +107,19 @@ export interface Item {
   colors: string[];
   seasons: string[];
   occasions: string[];
-  pattern: string | null;
-  brand: string | null;
+  size: string | null;
+  garmentLength: GarmentLength | null;
   notes: string | null;
   formality: number;
   warmth: number;
   availability: string;
-  purchasePrice: string | null;
   isFavorite: boolean;
+  wearContext: 'homewear' | 'outwear';
+  wearPreference: 'love' | 'neutral' | 'avoid';
+  avoidStyle: 'inner' | 'open' | 'never' | null;
+  material: string | null;
   hasImage: boolean;
+  imageProcessed: boolean;
   wearCount: number;
   lastWornOn: string | null;
   updatedAt: string;
@@ -64,6 +130,21 @@ export interface ItemPage {
   page: number;
   pageSize: number;
   total: number;
+}
+
+export interface Taste {
+  rated: number;
+  likedColors: string[];
+  dislikedColors: string[];
+  likedCategories: string[];
+  dislikedCategories: string[];
+}
+
+export interface StylistRating {
+  score: number;
+  verdict: string;
+  strengths: string[];
+  tips: string[];
 }
 
 export interface OutfitItem {
@@ -116,6 +197,19 @@ export async function api<T>(
 
 export const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : 'Something went wrong';
+
+// A picture of an item besides its product photo: a wearing photo, or the one
+// chosen to stand for it in the 3D closet.
+export interface ItemPhoto {
+  id: string;
+  kind: 'wearing' | 'closet_display';
+  processed: boolean;
+  note: string | null;
+  createdAt: string;
+}
+
+export const photoUrl = (itemId: string, photoId: string, size = 'thumbnail') =>
+  `/api/v1/wardrobe/items/${itemId}/photos/${photoId}?size=${size}`;
 
 export const imageUrl = (id: string, size = 'thumbnail', version = '') =>
   `/api/v1/wardrobe/items/${id}/image?size=${size}&v=${version}`;

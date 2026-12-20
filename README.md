@@ -10,15 +10,24 @@ you own, find it again, and get outfit suggestions from it.
 - Add items with photos; search, filter, edit, delete and restore
 - Log when an item was worn
 - Rule-based outfit suggestions that learn from likes and dislikes
+- A 3D closet: walk around a small room, jump to a rail, shelf or drawer, and
+  click a garment to open it
+- Prepare for closet: when I add a photo, the background and hanger are removed
+  with BiRefNet (runs in the API, first photo downloads the model), I compare
+  it with the original, touch it up, and the original is always kept. An
+  optional "Enhance with AI" step hands the photo to ChatGPT by hand
+- Photos per item: the product photo, private "How it looks on me" wearing
+  photos (never cut out, never sent anywhere), and a separate picture I can
+  choose for the 3D closet. Each can change without touching the others
 - Light and dark themes, on desktop and mobile widths
 
-Planned, not built yet: AI photo analysis, virtual try-on, 3D
-closet, shopping suggestions, mobile app. See [docs/](docs/).
+Planned, not built yet: AI photo analysis, virtual try-on, shopping
+suggestions, mobile app. See [docs/](docs/).
 
 ## Stack
 
-Next.js, React and Tailwind · NestJS · PostgreSQL with Drizzle · Zod · sharp ·
-Vitest
+Next.js, React and Tailwind · three.js with React Three Fiber · NestJS ·
+PostgreSQL with Drizzle · Zod · sharp · Vitest
 
 ## Run it locally
 

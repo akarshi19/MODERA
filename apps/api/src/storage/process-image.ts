@@ -1,4 +1,7 @@
-import { UnsupportedMediaTypeException } from '@nestjs/common';
+import {
+  UnprocessableEntityException,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common';
 import sharp from 'sharp';
 
 const EXTENSIONS: Record<string, string> = {
@@ -13,24 +16,67 @@ const resize = (source: Buffer, size: number) =>
     .autoOrient()
     .resize(size, size, { fit: 'inside', withoutEnlargement: true })
     // sharp writes no metadata unless asked, so GPS location is removed.
-    .webp({ quality: 82 })
+    // Transparency is kept, and kept sharp, for cut-outs.
+    .webp({ quality: 82, alphaQuality: 100 })
     .toBuffer();
 
-// Returns the files to store: the untouched original and two smaller copies.
-// The type comes from the file's contents, not from what the client claims.
-export async function processImage(source: Buffer) {
+async function readableFormat(source: Buffer) {
   try {
     const { format } = await sharp(source).metadata();
-    const extension = EXTENSIONS[format ?? ''];
-    if (extension) {
-      return {
-        [`original.${extension}`]: source,
-        'display.webp': await resize(source, 1600),
-        'thumbnail.webp': await resize(source, 400),
-      };
-    }
+    return EXTENSIONS[format ?? ''] ? format : undefined;
   } catch {
-    // Not a readable image: handled below.
+    return undefined;
   }
-  throw new UnsupportedMediaTypeException('Upload a JPEG, PNG or WebP photo');
+}
+
+// A cut-out must be a real image with a transparent background and something
+// visible in it. The client says "processed"; the contents decide.
+async function checkCutout(cutout: Buffer) {
+  const format = await readableFormat(cutout);
+  if (format !== 'png' && format !== 'webp') {
+    throw new UnsupportedMediaTypeException(
+      'The cut-out must be a PNG or WebP image',
+    );
+  }
+  const image = sharp(cutout);
+  const { hasAlpha } = await image.metadata();
+  if (!hasAlpha) {
+    throw new UnprocessableEntityException(
+      'The cut-out has no transparent background',
+    );
+  }
+  const alpha = (await image.stats()).channels[3];
+  if (!alpha || alpha.max === 0 || alpha.mean < 5) {
+    throw new UnprocessableEntityException('The cut-out is empty');
+  }
+  if (alpha.min > 250) {
+    throw new UnprocessableEntityException(
+      'The cut-out has no transparent background',
+    );
+  }
+}
+
+// Returns the files to store. The original is never changed. With a cut-out,
+// the display and thumbnail copies come from it, so the closet and the lists
+// show the clean garment; without one they come from the photo.
+// The type comes from the file's contents, not from what the client claims.
+export async function processImage(source: Buffer, cutout?: Buffer) {
+  const format = await readableFormat(source);
+  if (!format) {
+    throw new UnsupportedMediaTypeException(
+      'Upload a JPEG, PNG or WebP photo',
+    );
+  }
+  const files: Record<string, Buffer> = {
+    [`original.${EXTENSIONS[format]}`]: source,
+  };
+  let shown = source;
+  if (cutout) {
+    await checkCutout(cutout);
+    shown = cutout;
+    files['processed.webp'] = await resize(cutout, 2000);
+  }
+  files['display.webp'] = await resize(shown, 1600);
+  files['thumbnail.webp'] = await resize(shown, 400);
+  return files;
 }

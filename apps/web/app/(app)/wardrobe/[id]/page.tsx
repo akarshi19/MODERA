@@ -1,12 +1,16 @@
 'use client';
 
+import { useConfirm } from '@/components/confirm';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 import { type ItemDraft, ItemFields, toBody } from '@/components/item-fields';
 import { Skeletons, useToast } from '@/components/motion';
+import { ItemImageEditor } from '@/components/prepare/item-image-editor';
+import { ItemPhotos } from '@/components/prepare/item-photos';
 import { ItemImage } from '@/components/ui';
-import { api, type Category, COLORS, type Item, messageOf } from '@/lib/api';
+import { LENGTH_LABELS, api, type Item, messageOf } from '@/lib/api';
+import { useCatalog } from '@/lib/catalog';
 
 const toDraft = (item: Item): ItemDraft => ({
   name: item.name,
@@ -14,13 +18,16 @@ const toDraft = (item: Item): ItemDraft => ({
   colors: item.colors,
   seasons: item.seasons,
   occasions: item.occasions,
-  pattern: item.pattern ?? '',
-  brand: item.brand ?? '',
+  size: item.size ?? '',
+  garmentLength: item.garmentLength ?? '',
   notes: item.notes ?? '',
-  purchasePrice: item.purchasePrice ?? '',
   formality: item.formality,
   warmth: item.warmth,
   availability: item.availability,
+  wearContext: item.wearContext,
+  wearPreference: item.wearPreference,
+  avoidStyle: item.avoidStyle ?? '',
+  material: item.material ?? '',
 });
 
 export default function ItemDetails() {
@@ -28,9 +35,11 @@ export default function ItemDetails() {
   const router = useRouter();
   const [item, setItem] = useState<Item>();
   const [draft, setDraft] = useState<ItemDraft>();
-  const [categories, setCategories] = useState<Category[]>([]);
+  const catalog = useCatalog();
   const [error, setError] = useState('');
+  const [editingImage, setEditingImage] = useState(false);
   const toast = useToast();
+  const ask = useConfirm();
   const url = `/wardrobe/items/${id}`;
 
   const fail = (failure: unknown) => setError(messageOf(failure));
@@ -38,7 +47,6 @@ export default function ItemDetails() {
 
   useEffect(() => {
     reload();
-    api<Category[]>('/categories').then(setCategories).catch(fail);
   }, [id]);
 
   if (!item) {
@@ -77,7 +85,12 @@ export default function ItemDetails() {
     );
   };
   const remove = async () => {
-    if (!confirm(`Delete "${item.name}"? You can restore it later.`)) return;
+    const yes = await ask({
+      title: 'Delete item?',
+      message: `"${item.name}" leaves your wardrobe and closet. You can restore it later.`,
+      action: 'Delete',
+    });
+    if (!yes) return;
     try {
       await api(url, { method: 'DELETE' });
       toast(`${item.name} deleted`);
@@ -91,14 +104,27 @@ export default function ItemDetails() {
 
   const details: [string, string | null][] = [
     ['Category', item.category.name],
-    ['Pattern', item.pattern],
-    ['Brand', item.brand],
+    ['Size', item.size],
+    ['Length', item.garmentLength && LENGTH_LABELS[item.garmentLength]],
     ['Formality', `${item.formality} / 5`],
     ['Warmth', `${item.warmth} / 5`],
     ['Seasons', item.seasons.join(', ')],
     ['Occasions', item.occasions.join(', ')],
+    ['Worn at', item.wearContext === 'homewear' ? 'Home' : 'Outside the house'],
+    [
+      'Feeling',
+      item.wearPreference === 'love'
+        ? 'Love to wear'
+        : item.wearPreference === 'avoid'
+          ? `Avoid${
+              { inner: ', but as an inner layer', open: ', but worn open', never: ', not at all' }[
+                item.avoidStyle ?? 'never'
+              ]
+            }`
+          : null,
+    ],
+    ['Material', item.material],
     ['Availability', item.availability],
-    ['Price', item.purchasePrice && `₹${item.purchasePrice}`],
     ['Worn', `${item.wearCount} times`],
     ['Last worn', item.lastWornOn],
     ['Notes', item.notes],
@@ -118,6 +144,11 @@ export default function ItemDetails() {
             size="display"
             version={item.updatedAt}
           />
+          {item.hasImage && (
+            <button type="button" className="btn-outline mt-2 w-full" onClick={() => setEditingImage(true)}>
+              Edit image
+            </button>
+          )}
           <label className="btn-outline mt-2 w-full">
             {item.hasImage ? 'Change photo' : 'Add photo'}
             <input
@@ -135,7 +166,7 @@ export default function ItemDetails() {
             <form onSubmit={save}>
               <ItemFields
                 draft={draft}
-                categories={categories}
+                catalog={catalog}
                 onChange={setDraft}
               />
               <div className="mt-4 flex gap-2">
@@ -158,7 +189,7 @@ export default function ItemDetails() {
                     key={color}
                     title={color}
                     className="border-line h-5 w-5 rounded-full border"
-                    style={{ background: COLORS[color] }}
+                    style={{ background: catalog.colors[color] }}
                   />
                 ))}
               </div>
@@ -202,6 +233,18 @@ export default function ItemDetails() {
           )}
         </div>
       </div>
+      <ItemPhotos item={item} />
+      {editingImage && (
+        <ItemImageEditor
+          item={item}
+          onClose={() => setEditingImage(false)}
+          onSaved={() => {
+            setEditingImage(false);
+            reload();
+            toast('Image updated');
+          }}
+        />
+      )}
     </>
   );
 }

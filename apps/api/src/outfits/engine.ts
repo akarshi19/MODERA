@@ -14,6 +14,12 @@ export interface Garment {
   isFavorite: boolean;
   lastWornOn: string | null;
   hasImage?: boolean;
+  // Homewear is for the house, so it is never suggested for going out.
+  wearContext?: string;
+  wearPreference?: string;
+  // For an avoided item: "inner" only under a layer, "open" only worn open,
+  // "never" not at all.
+  avoidStyle?: string | null;
 }
 
 export interface Rating {
@@ -28,6 +34,15 @@ export interface Request {
   limit: number;
   preferredColors?: string[];
   avoidedColors?: string[];
+  // What the user's own likes and dislikes say about their taste.
+  taste?: Taste;
+}
+
+// How much the person likes a colour or a kind of garment, from -1 to 1,
+// learned from the outfits they liked and disliked.
+export interface Taste {
+  colors: Record<string, number>;
+  categories: Record<string, number>;
 }
 
 const WEIGHTS = {
@@ -160,8 +175,17 @@ function preference(garment: Garment, request: Request): number {
   const has = (colors?: string[]) =>
     garment.colors.some((color) => colors?.includes(color));
   let value = garment.isFavorite ? 1 : 0.5;
+  if (garment.wearPreference === 'love') value += 0.35;
+  if (garment.wearPreference === 'avoid') value -= 0.4;
   if (has(request.preferredColors)) value += 0.25;
   if (has(request.avoidedColors)) value -= 0.5;
+  // Learned taste nudges a little in either direction.
+  const taste = request.taste;
+  if (taste) {
+    const colors = garment.colors.map((c) => taste.colors[c] ?? 0);
+    if (colors.length) value += 0.3 * average(colors);
+    value += 0.2 * (taste.categories[garment.category] ?? 0);
+  }
   return Math.min(Math.max(value, 0), 1);
 }
 
@@ -195,6 +219,15 @@ function reasonsFor(garments: Garment[], parts: Scores, request: Request) {
   }
   if (parts.feedback > 0.5) reasons.push('Similar to outfits you liked');
   if (parts.freshness >= 0.9) reasons.push('Not worn recently');
+  for (const g of garments) {
+    if (g.avoidStyle === 'open') reasons.push(`Wear your ${g.name} open`);
+    if (g.avoidStyle === 'inner') {
+      const outer = garments.find((o) => o.slot === 'outerwear');
+      if (outer) reasons.push(`Wear your ${g.name} as an inner layer under the ${outer.name}`);
+    }
+  }
+  const loved = garments.find((g) => g.wearPreference === 'love');
+  if (loved) reasons.push(`Includes ${loved.name}, one you love to wear`);
   const favorite = garments.find((g) => g.isFavorite);
   if (favorite) reasons.push(`Includes your favourite ${favorite.name}`);
   return reasons;
@@ -218,7 +251,13 @@ export function generateOutfits(
   const disliked = new Set(
     ratings.filter((r) => r.reaction < 0).map((r) => signatureOf(r.itemIds)),
   );
-  const inSeason = wardrobe.filter(
+  // Homewear stays home, and something never to be worn is never suggested.
+  const wearable = wardrobe.filter(
+    (g) =>
+      g.wearContext !== 'homewear' &&
+      !(g.wearPreference === 'avoid' && g.avoidStyle === 'never'),
+  );
+  const inSeason = wearable.filter(
     (g) =>
       !request.season ||
       g.seasons.length === 0 ||
@@ -264,6 +303,7 @@ export function generateOutfits(
     extraSlots.unshift('outerwear');
   }
   const extras = extraSlots.map(slot);
+  const layers = slot('outerwear');
   const outfits = [];
   for (const candidate of ranked) {
     if (outfits.length === request.limit) break;
@@ -284,6 +324,21 @@ export function generateOutfits(
         .sort((a, b) => b.rank - a.rank)[0];
       if (best) garments.push(best.extra);
     }
+    // Something worn only as an inner layer needs a layer over it.
+    if (
+      core.some((g) => g.avoidStyle === 'inner') &&
+      !garments.some((g) => g.slot === 'outerwear')
+    ) {
+      const layer = layers
+        .filter((extra) => colorScore([...garments, extra]) >= 0.75)
+        .sort(
+          (a, b) =>
+            score([...garments, b], request, affinity).total -
+            score([...garments, a], request, affinity).total,
+        )[0];
+      if (!layer) continue;
+      garments.push(layer);
+    }
     const ids = garments.map((g) => g.id);
     if (disliked.has(signatureOf(ids))) continue;
 
@@ -301,4 +356,109 @@ export function generateOutfits(
     });
   }
   return { outfits, warnings };
+}
+
+// Learns taste from rated outfits. Each colour and category scores the sum of
+// its reactions over (count + 2), so one opinion never decides everything.
+export function learnTaste(wardrobe: Garment[], ratings: Rating[]) {
+  const byId = new Map(wardrobe.map((g) => [g.id, g]));
+  const colors = new Map<string, { sum: number; count: number }>();
+  const categories = new Map<string, { sum: number; count: number }>();
+  const add = (
+    map: Map<string, { sum: number; count: number }>,
+    key: string,
+    reaction: number,
+  ) => {
+    const entry = map.get(key) ?? { sum: 0, count: 0 };
+    entry.sum += reaction;
+    entry.count += 1;
+    map.set(key, entry);
+  };
+  for (const { itemIds, reaction } of ratings) {
+    for (const id of itemIds) {
+      const garment = byId.get(id);
+      if (!garment) continue;
+      garment.colors.forEach((c) => add(colors, c, reaction));
+      add(categories, garment.category, reaction);
+    }
+  }
+  const finish = (map: Map<string, { sum: number; count: number }>) =>
+    Object.fromEntries(
+      [...map].map(([key, { sum, count }]) => [key, sum / (count + 2)]),
+    );
+  const taste: Taste = { colors: finish(colors), categories: finish(categories) };
+  return { taste, rated: ratings.length };
+}
+
+// What the person tends to like and dislike, in words, for showing back to them.
+export function describeTaste(taste: Taste) {
+  const pick = (values: Record<string, number>, sign: 1 | -1) =>
+    Object.entries(values)
+      .filter(([, v]) => v * sign > 0.15)
+      .sort((a, b) => b[1] * sign - a[1] * sign || a[0].localeCompare(b[0]))
+      .slice(0, 4)
+      .map(([name]) => name);
+  return {
+    likedColors: pick(taste.colors, 1),
+    dislikedColors: pick(taste.colors, -1),
+    likedCategories: pick(taste.categories, 1),
+    dislikedCategories: pick(taste.categories, -1),
+  };
+}
+
+// The stylist's opinion of an outfit the person put together themselves: a
+// score, a verdict, what works, and what to change.
+export function rateOutfit(
+  garments: Garment[],
+  ratings: Rating[],
+  request: Request,
+) {
+  const { total, parts } = score(garments, request, pairAffinities(ratings));
+  const has = (slot: string) => garments.some((g) => g.slot === slot);
+  const tips: string[] = [];
+  if (!has('one_piece') && !(has('top') && has('bottom'))) {
+    tips.push('Add a top and a bottom, or a one-piece such as a dress');
+  }
+  if (!has('footwear')) tips.push('Add shoes to complete the look');
+  if (garments.filter((g) => g.slot === 'top').length > 1) {
+    tips.push('Two tops compete; keep one, or make one an outer layer');
+  }
+  if (parts.color < 0.6) {
+    tips.push('The colours compete; swap one piece for a neutral');
+  }
+  if (parts.formality < 0.6) {
+    const wanted = OCCASION_FORMALITY[request.occasion] ?? 3;
+    const actual = average(garments.map((g) => g.formality));
+    tips.push(
+      actual < wanted
+        ? `A little too casual for a ${request.occasion} look`
+        : `A little too dressy for a ${request.occasion} look`,
+    );
+  }
+  if (request.season && parts.weather < 0.6) {
+    tips.push(`Not the best warmth for ${request.season}`);
+  }
+  for (const g of garments) {
+    if (g.wearContext === 'homewear') {
+      tips.push(`${g.name} is homewear, better kept at home`);
+    }
+    if (g.wearPreference === 'avoid' && g.avoidStyle === 'never') {
+      tips.push(`You said you would rather not wear ${g.name}`);
+    }
+    if (g.avoidStyle === 'inner' && !has('outerwear')) {
+      tips.push(`${g.name} works only under a layer; add a jacket or coat`);
+    }
+    if (g.colors.some((c) => request.avoidedColors?.includes(c))) {
+      tips.push(`${g.name} is in a colour you avoid`);
+    }
+  }
+  const strengths = reasonsFor(garments, parts, request);
+  const verdict =
+    total >= 0.75 ? 'Great' : total >= 0.6 ? 'Good' : total >= 0.45 ? 'Okay' : 'Needs work';
+  return {
+    score: Math.round(total * 100) / 100,
+    verdict,
+    strengths,
+    tips,
+  };
 }

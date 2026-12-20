@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -57,12 +58,32 @@ export const sessions = pgTable(
 );
 
 // Lookup table, filled by a seed migration. "slot" is where a garment is worn.
+// The seeded rows (no user) are shared; a row with a user is that person's own
+// category. Seeded ids are fixed; new ones are numbered from 1000.
 export const categories = pgTable('categories', {
-  id: smallint('id').primaryKey(),
+  id: smallint('id').primaryKey().generatedByDefaultAsIdentity({ startWith: 1000 }),
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
   slot: text('slot').notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
 });
+
+// Colours a person adds to the built-in palette.
+export const customColors = pgTable(
+  'custom_colors',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    hex: text('hex').notNull(),
+    createdAt,
+  },
+  (table) => [
+    uniqueIndex('custom_colors_user_name_unique').on(table.userId, table.name),
+  ],
+);
 
 // Colours, seasons and occasions are short lists always read with the item,
 // so they are arrays here rather than separate tables.
@@ -86,16 +107,27 @@ export const wardrobeItems = pgTable(
     colors: textList('colors'),
     seasons: textList('seasons'),
     occasions: textList('occasions'),
-    pattern: text('pattern'),
-    brand: text('brand'),
     notes: text('notes'),
     formality: smallint('formality').notNull().default(3),
     warmth: smallint('warmth').notNull().default(3),
     availability: text('availability').notNull().default('available'),
-    purchasePrice: numeric('purchase_price', { precision: 10, scale: 2 }),
     isFavorite: boolean('is_favorite').notNull().default(false),
+    // Where it is worn: at home, or out of the house.
+    wearContext: text('wear_context').notNull().default('outwear'),
+    // How the owner feels about wearing it: love, neutral or avoid.
+    wearPreference: text('wear_preference').notNull().default('neutral'),
+    // For an avoided item, the only way they would wear it: inner, open, never.
+    avoidStyle: text('avoid_style'),
+    material: text('material'),
+    // Size as the person knows it: M, 32, UK 8, 7.5.
+    size: text('size'),
+    // How long a dress or top is, so the 3D closet can hang it right. The column
+    // kept its first name, from when only dresses had a length.
+    garmentLength: text('dress_length'),
     // Name of the folder that holds this item's photo, if it has one.
     imageId: uuid('image_id'),
+    // True when the photo has a transparent cut-out next to the original.
+    imageProcessed: boolean('image_processed').notNull().default(false),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt,
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -114,6 +146,38 @@ export const wardrobeItems = pgTable(
       'wardrobe_items_availability',
       sql`${table.availability} in ('available', 'laundry', 'repair', 'stored')`,
     ),
+  ],
+);
+
+// Extra pictures of an item, kept apart from its product photo (which lives in
+// wardrobe_items.image_id): "wearing" is the owner wearing or using it, private
+// and never drawn in the closet; "closet_display" is the one picture the owner
+// chose to represent it in the 3D closet. image_id names a storage folder, and
+// a display picture may point at the same folder as a wearing photo.
+export const itemPhotos = pgTable(
+  'item_photos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => wardrobeItems.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    imageId: uuid('image_id').notNull(),
+    // True when the folder holds a transparent cut-out.
+    processed: boolean('processed').notNull().default(false),
+    note: text('note'),
+    createdAt,
+  },
+  (table) => [
+    index('item_photos_item_index').on(table.itemId),
+    // At most one closet picture per item.
+    uniqueIndex('item_photos_closet_display_unique')
+      .on(table.itemId)
+      .where(sql`${table.kind} = 'closet_display'`),
+    check('item_photos_kind', sql`${table.kind} in ('wearing', 'closet_display')`),
   ],
 );
 
@@ -177,4 +241,16 @@ export const profiles = pgTable('profiles', {
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
+});
+
+// How a person arranged their 3D closet: what each section shows, and in what
+// order. One row per user.
+export const closetSettings = pgTable('closet_settings', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  settings: jsonb('settings').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });

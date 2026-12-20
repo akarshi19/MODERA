@@ -35,9 +35,15 @@ const saveSchema = z.strictObject({
   // False records an opinion without adding it to the saved list.
   isSaved: z.boolean().default(true),
 });
+const rateSchema = z.strictObject({
+  itemIds: z.array(z.uuid()).min(1).max(8),
+  occasion: z.enum(OCCASIONS).default('casual'),
+  season: z.enum(SEASONS).optional(),
+});
 const feedbackSchema = z.strictObject({ reaction });
 
 export type GenerateInput = z.infer<typeof generateSchema>;
+export type RateInput = z.infer<typeof rateSchema>;
 export type SaveInput = z.infer<typeof saveSchema>;
 
 @Controller('outfits')
@@ -52,6 +58,21 @@ export class OutfitsController {
     @Body(new ZodValidationPipe(generateSchema)) body: GenerateInput,
   ) {
     return this.outfits.generate(user.id, body);
+  }
+
+  // The stylist's opinion of an outfit the person put together.
+  @Post('rate')
+  @HttpCode(200)
+  rateOwn(
+    @CurrentAuth() { user }: AuthContext,
+    @Body(new ZodValidationPipe(rateSchema)) body: RateInput,
+  ) {
+    return this.outfits.rateOwn(user.id, body);
+  }
+
+  @Get('taste')
+  taste(@CurrentAuth() { user }: AuthContext) {
+    return this.outfits.taste(user.id);
   }
 
   @Get()
