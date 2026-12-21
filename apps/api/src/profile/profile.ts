@@ -27,7 +27,11 @@ const updateSchema = z
   .strictObject({
     heightIn: z.number().min(20).max(100).nullable(),
     bodyShape: text(40),
-    fitPreference: z.enum(['fitted', 'regular', 'relaxed']).nullable(),
+    // One or more of fitted, regular, relaxed, joined by commas.
+    fitPreference: z
+      .string()
+      .regex(/^(fitted|regular|relaxed)(,(fitted|regular|relaxed)){0,2}$/)
+      .nullable(),
     skinTone: text(40),
     undertone: z.enum(['warm', 'cool', 'neutral']).nullable(),
     preferredStyles: z.array(z.string().trim().min(1).max(30)).max(12),

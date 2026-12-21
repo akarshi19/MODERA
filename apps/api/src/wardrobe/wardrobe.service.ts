@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -23,15 +24,20 @@ import { randomUUID } from 'node:crypto';
 import { DB, type Database } from '../database/database.module.js';
 import {
   categories,
+  customColors,
+  itemPhotos,
   wardrobeItems as items,
   wearLogs,
 } from '../database/schema.js';
 import { processImage } from '../storage/process-image.js';
 import { StorageService } from '../storage/storage.service.js';
-import type {
-  CreateItemInput,
-  ListItemsQuery,
-  UpdateItemInput,
+import {
+  COLORS,
+  type CreateCategoryInput,
+  type CreateColorInput,
+  type CreateItemInput,
+  type ListItemsQuery,
+  type UpdateItemInput,
 } from './wardrobe.schemas.js';
 
 const NOT_FOUND = 'Item not found';
@@ -43,8 +49,117 @@ export class WardrobeService {
     private readonly storage: StorageService,
   ) {}
 
-  listCategories() {
-    return this.db.select().from(categories).orderBy(asc(categories.id));
+  // The shared categories and the person's own.
+  async listCategories(userId: string) {
+    const rows = await this.db
+      .select()
+      .from(categories)
+      .where(or(isNull(categories.userId), eq(categories.userId, userId)))
+      .orderBy(asc(categories.id));
+    return rows.map(toCategory);
+  }
+
+  async createCategory(userId: string, input: CreateCategoryInput) {
+    const existing = await this.listCategories(userId);
+    const taken = (value: string) => value.toLowerCase();
+    if (existing.some((c) => taken(c.name) === taken(input.name))) {
+      throw new ConflictException('You already have a category with that name');
+    }
+    // The slug must be unique across everyone, so a clash gets a number.
+    const base =
+      input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'category';
+    const slugs = new Set(
+      (await this.db.select({ slug: categories.slug }).from(categories)).map(
+        (row) => row.slug,
+      ),
+    );
+    let slug = base;
+    for (let n = 2; slugs.has(slug); n++) slug = `${base}-${n}`;
+    const [row] = await this.db
+      .insert(categories)
+      .values({ name: input.name, slot: input.slot, slug, userId })
+      .returning();
+    return toCategory(row!);
+  }
+
+  async removeCategory(userId: string, id: number) {
+    const [own] = await this.db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.id, id), eq(categories.userId, userId)));
+    if (!own) throw new NotFoundException('Category not found');
+    const [{ used }] = await this.db
+      .select({ used: count() })
+      .from(items)
+      .where(eq(items.categoryId, id));
+    if (used > 0) {
+      throw new ConflictException(
+        `${used} item${used === 1 ? ' uses' : 's use'} this category. Move them first.`,
+      );
+    }
+    await this.db.delete(categories).where(eq(categories.id, id));
+  }
+
+  listColors(userId: string) {
+    return this.db
+      .select({
+        id: customColors.id,
+        name: customColors.name,
+        hex: customColors.hex,
+      })
+      .from(customColors)
+      .where(eq(customColors.userId, userId))
+      .orderBy(asc(customColors.createdAt));
+  }
+
+  async createColor(userId: string, input: CreateColorInput) {
+    if ((COLORS as readonly string[]).includes(input.name)) {
+      throw new ConflictException('That colour is already in the palette');
+    }
+    const inserted = await this.db
+      .insert(customColors)
+      .values({ userId, name: input.name, hex: input.hex.toLowerCase() })
+      .onConflictDoNothing()
+      .returning({
+        id: customColors.id,
+        name: customColors.name,
+        hex: customColors.hex,
+      });
+    if (!inserted[0]) throw new ConflictException('You already added that colour');
+    return inserted[0];
+  }
+
+  async removeColor(userId: string, id: string) {
+    const [own] = await this.db
+      .select({ name: customColors.name })
+      .from(customColors)
+      .where(and(eq(customColors.id, id), eq(customColors.userId, userId)));
+    if (!own) throw new NotFoundException('Colour not found');
+    const [{ used }] = await this.db
+      .select({ used: count() })
+      .from(items)
+      .where(
+        and(eq(items.userId, userId), arrayContains(items.colors, [own.name])),
+      );
+    if (used > 0) {
+      throw new ConflictException(
+        `${used} item${used === 1 ? ' uses' : 's use'} this colour. Change them first.`,
+      );
+    }
+    await this.db.delete(customColors).where(eq(customColors.id, id));
+  }
+
+  // Colours must be in the palette or be one the person added.
+  private async requireColors(userId: string, wanted?: string[]) {
+    if (!wanted?.length) return;
+    const own = new Set((await this.listColors(userId)).map((c) => c.name));
+    const unknown = wanted.find(
+      (name) => !(COLORS as readonly string[]).includes(name) && !own.has(name),
+    );
+    if (unknown) throw new UnprocessableEntityException(`Unknown colour: ${unknown}`);
   }
 
   async list(userId: string, query: ListItemsQuery) {
@@ -59,7 +174,7 @@ export class WardrobeService {
       conditions.push(
         or(
           ilike(items.name, pattern),
-          ilike(items.brand, pattern),
+          ilike(items.material, pattern),
           ilike(items.notes, pattern),
         ),
       );
@@ -76,6 +191,10 @@ export class WardrobeService {
     }
     if (query.occasion) {
       conditions.push(arrayContains(items.occasions, [query.occasion]));
+    }
+    if (query.material) {
+      // The whole word, whatever its capitals.
+      conditions.push(sql`lower(${items.material}) = lower(${query.material})`);
     }
     if (query.availability) {
       conditions.push(eq(items.availability, query.availability));
@@ -126,6 +245,47 @@ export class WardrobeService {
     }));
   }
 
+  // Only what the 3D closet needs to draw each item.
+  async closet(userId: string) {
+    const garments = await this.listGarments(userId);
+    const own = new Map(
+      (await this.listColors(userId)).map((c) => [c.name, c.hex]),
+    );
+    const shown = new Map(
+      (
+        await this.db
+          .select({ itemId: itemPhotos.itemId, id: itemPhotos.id })
+          .from(itemPhotos)
+          .where(
+            and(
+              eq(itemPhotos.userId, userId),
+              eq(itemPhotos.kind, 'closet_display'),
+            ),
+          )
+      ).map((p) => [p.itemId, p.id]),
+    );
+    return {
+      items: garments.map((g) => ({
+        id: g.id,
+        name: g.name,
+        slot: g.slot,
+        category: g.category,
+        garmentLength: g.garmentLength,
+        color: g.colors[0] ?? null,
+        // Only for the person's own colours; the palette is known to the page.
+        colorHex: own.get(g.colors[0] ?? '') ?? null,
+        availability: g.availability,
+        isFavorite: g.isFavorite,
+        material: g.material,
+        occasions: g.occasions,
+        // The owner's chosen closet picture, when there is one.
+        displayPhotoId: shown.get(g.id) ?? null,
+        hasImage: g.hasImage || shown.has(g.id),
+        version: shown.get(g.id) ?? g.updatedAt.getTime().toString(),
+      })),
+    };
+  }
+
   async get(userId: string, id: string) {
     const [row] = await this.itemQuery().select.where(
       and(this.owned(userId, id), isNull(items.deletedAt)),
@@ -135,17 +295,29 @@ export class WardrobeService {
   }
 
   async create(userId: string, input: CreateItemInput) {
-    await this.requireCategory(input.categoryId);
+    await this.requireCategory(userId, input.categoryId);
+    await this.requireColors(userId, input.colors);
     const [{ id }] = await this.db
       .insert(items)
-      .values({ ...input, userId })
+      .values({
+        ...input,
+        userId,
+        avoidStyle: input.wearPreference === 'avoid' ? input.avoidStyle : null,
+      })
       .returning({ id: items.id });
     return this.get(userId, id);
   }
 
   async update(userId: string, id: string, input: UpdateItemInput) {
-    if (input.categoryId) await this.requireCategory(input.categoryId);
-    await this.change(userId, id, input);
+    if (input.categoryId) await this.requireCategory(userId, input.categoryId);
+    await this.requireColors(userId, input.colors);
+    await this.change(userId, id, {
+      ...input,
+      // Only an avoided item has a way of being worn.
+      ...(input.wearPreference && input.wearPreference !== 'avoid'
+        ? { avoidStyle: null }
+        : {}),
+    });
     return this.get(userId, id);
   }
 
@@ -178,23 +350,57 @@ export class WardrobeService {
       .where(and(eq(wearLogs.itemId, id), eq(wearLogs.wornOn, wornOn)));
   }
 
-  async setImage(userId: string, id: string, source: Buffer) {
+  async setImage(
+    userId: string,
+    id: string,
+    source: Buffer,
+    cutout?: Buffer,
+  ) {
     // Check ownership before doing any work on the file.
     await this.get(userId, id);
     const imageId = randomUUID();
-    await this.storage.save(userId, imageId, await processImage(source));
+    await this.storage.save(
+      userId,
+      imageId,
+      await processImage(source, cutout),
+    );
     // Files first, then the row: a failure leaves a spare file, not a
     // row that points to nothing.
-    await this.change(userId, id, { imageId });
+    await this.change(userId, id, {
+      imageId,
+      imageProcessed: cutout !== undefined,
+    });
     return this.get(userId, id);
   }
 
-  async getImage(userId: string, id: string, size: 'display' | 'thumbnail') {
+  async getImage(
+    userId: string,
+    id: string,
+    size: 'display' | 'thumbnail' | 'processed' | 'original',
+  ) {
     const [row] = await this.db
-      .select({ imageId: items.imageId })
+      .select({ imageId: items.imageId, processed: items.imageProcessed })
       .from(items)
       .where(this.owned(userId, id));
     if (!row?.imageId) throw new NotFoundException('Photo not found');
+    if (size === 'original') {
+      // The original keeps its own format, so look for each in turn.
+      for (const extension of ['jpg', 'png', 'webp']) {
+        try {
+          return await this.storage.read(
+            userId,
+            row.imageId,
+            `original.${extension}`,
+          );
+        } catch {
+          // Not this one.
+        }
+      }
+      throw new NotFoundException('Photo not found');
+    }
+    if (size === 'processed' && !row.processed) {
+      throw new NotFoundException('There is no cut-out for this item');
+    }
     return this.storage.read(userId, row.imageId, `${size}.webp`);
   }
 
@@ -215,11 +421,16 @@ export class WardrobeService {
     if (!changed.length) throw new NotFoundException(NOT_FOUND);
   }
 
-  private async requireCategory(id: number) {
+  private async requireCategory(userId: string, id: number) {
     const [found] = await this.db
       .select({ id: categories.id })
       .from(categories)
-      .where(eq(categories.id, id));
+      .where(
+        and(
+          eq(categories.id, id),
+          or(isNull(categories.userId), eq(categories.userId, userId)),
+        ),
+      );
     if (!found) throw new UnprocessableEntityException('Unknown category');
   }
 
@@ -249,6 +460,12 @@ export class WardrobeService {
   }
 }
 
+// The person's id is not sent back; "custom" says it is their own.
+function toCategory(row: typeof categories.$inferSelect) {
+  const { userId, ...category } = row;
+  return { ...category, custom: userId !== null };
+}
+
 function toResponse(row: {
   item: typeof items.$inferSelect;
   category: typeof categories.$inferSelect;
@@ -262,10 +479,10 @@ function toResponse(row: {
     deletedAt: _deletedAt,
     imageId,
     ...item
-  } = row.item;
+  } = row.item; // item still holds imageProcessed, which the client may see
   return {
     ...item,
-    category: row.category,
+    category: toCategory(row.category),
     hasImage: imageId !== null,
     wearCount: row.wearCount ?? 0,
     lastWornOn: row.lastWornOn,

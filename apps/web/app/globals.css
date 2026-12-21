@@ -12,6 +12,13 @@
   --button: #2f231c;
   --button-ink: #fbf6f0;
   --accent: #9a6b3f;
+  --art-a: 255 255 255;
+  --art-b: 206 160 128;
+  --art-glow: 0;
+  --panel: 255 250 245 / 0.62;
+  --panel-line: 232 210 192 / 0.8;
+  --tile: 247 232 221 / 0.85;
+  --arch: 250 240 232;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,6 +32,13 @@
     --button: #d0ab82;
     --button-ink: #22190f;
     --accent: #d0ab82;
+    --art-a: 235 170 110;
+    --art-b: 120 70 40;
+    --art-glow: 1;
+    --panel: 38 30 25 / 0.72;
+    --panel-line: 208 171 130 / 0.16;
+    --tile: 46 38 32 / 0.85;
+    --arch: 44 35 29;
   }
 }
 
@@ -38,6 +52,13 @@
   --button: #d0ab82;
   --button-ink: #22190f;
   --accent: #d0ab82;
+  --art-a: 235 170 110;
+  --art-b: 120 70 40;
+  --art-glow: 1;
+  --panel: 38 30 25 / 0.72;
+  --panel-line: 208 171 130 / 0.16;
+  --tile: 46 38 32 / 0.85;
+  --arch: 44 35 29;
 }
 
 @theme inline {
@@ -51,6 +72,11 @@
   --color-button-ink: var(--button-ink);
   --color-accent: var(--accent);
   --font-serif: var(--font-display), Georgia, serif;
+}
+
+/* Sizes are in rem, so this scales the whole app. */
+html {
+  font-size: 14px;
 }
 
 body {
@@ -79,6 +105,45 @@ body {
   }
   .chip[aria-pressed='true'] {
     @apply border-button bg-button text-button-ink;
+  }
+  /* The Outfits page: soft glass panels over the artwork. */
+  .panel {
+    border: 1px solid rgb(var(--panel-line));
+    background: rgb(var(--panel));
+    @apply rounded-3xl shadow-[0_10px_40px_-18px_rgba(60,30,10,0.35)] backdrop-blur-md;
+  }
+  .panel-tile {
+    border: 1.5px solid rgb(var(--panel-line));
+    background: rgb(var(--tile));
+    @apply rounded-2xl;
+  }
+  .panel-tabs {
+    border: 1px solid rgb(var(--panel-line));
+    background: rgb(var(--panel));
+    @apply rounded-2xl backdrop-blur-md;
+  }
+  .panel-select .field {
+    border-color: rgb(var(--panel-line));
+    background: rgb(var(--panel));
+    @apply rounded-xl px-3.5 py-3 shadow-sm backdrop-blur-md;
+  }
+  .panel-pill {
+    border: 1px solid rgb(var(--panel-line));
+    background: rgb(var(--panel));
+    @apply rounded-xl px-4 py-2.5 text-sm;
+  }
+  .btn-gold {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--button) 82%, white), var(--button));
+    @apply text-button-ink inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-medium shadow-lg transition hover:-translate-y-0.5 active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .arch {
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    background: radial-gradient(ellipse at 50% 38%, rgb(var(--art-a) / 0.28), transparent 70%), rgb(var(--arch));
+    box-shadow: 0 0 28px -6px color-mix(in srgb, var(--accent) calc(var(--art-glow) * 55%), transparent);
+  }
+  .arch-stage {
+    background: radial-gradient(ellipse, color-mix(in srgb, var(--accent) 45%, transparent), transparent 70%);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   }
   .error {
     @apply rounded-md border border-red-800/30 bg-red-800/10 px-3 py-2 text-sm;

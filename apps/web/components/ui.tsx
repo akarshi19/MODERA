@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { imageUrl } from '@/lib/api';
 
 export function Logo({ href = '/' }: { href?: string }) {
@@ -65,6 +66,7 @@ export function ItemImage({
   version?: string;
   className?: string;
 }) {
+  const [whole, setWhole] = useState(false);
   return (
     <div
       className={`bg-soft flex aspect-[4/5] items-center justify-center overflow-hidden rounded-lg ${className}`}
@@ -74,7 +76,13 @@ export function ItemImage({
         <img
           src={imageUrl(id, size, version)}
           alt={name}
-          className="h-full w-full object-cover"
+          // A tight cut-out is a different shape from a photo; showing all of
+          // it is better than cropping its edges off.
+          onLoad={(event) => {
+            const { naturalWidth: w, naturalHeight: h } = event.currentTarget;
+            setWhole(Math.abs(w / h - 0.8) > 0.1);
+          }}
+          className={`h-full w-full ${whole ? 'object-contain p-2' : 'object-cover'}`}
         />
       ) : (
         <Hanger className="text-muted w-1/3" />

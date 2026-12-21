@@ -1,5 +1,6 @@
 'use client';
 
+import { resetWardrobeView } from '@/lib/wardrobe-view';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -9,20 +10,28 @@ import {
   useEffect,
   useState,
 } from 'react';
+import { ConfirmProvider } from '@/components/confirm';
+import { AccountActions } from '@/components/account-actions';
+import { MobileHeader } from '@/components/mobile-header';
 import { Icon, ToastProvider } from '@/components/motion';
-import { Hanger, Logo, ThemeToggle } from '@/components/ui';
+import { Hanger, Logo } from '@/components/ui';
 import { api, ApiError, messageOf, type User } from '@/lib/api';
 
 const UserContext = createContext<User | null>(null);
 export const useUser = () => useContext(UserContext)!;
 
-const LINKS = [
+// Address, name, icon. The ones without an address are not built yet.
+const LINKS: [string, string, string][] = [
   ['/home', 'Home', 'home'],
   ['/wardrobe', 'Wardrobe', 'wardrobe'],
   ['/outfits', 'Outfits', 'outfits'],
+  ['', 'Planner', 'planner'],
+  ['/closet', 'Closet 3D', 'closet'],
+  ['', 'Stylist AI', 'stylist'],
+  ['', 'Wishlist', 'heart'],
+  ['', 'Insights', 'insights'],
   ['/profile', 'Profile', 'profile'],
 ];
-const LATER = ['Try-On', 'Closet 3D', 'Shopping'];
 
 // Every page inside (app) needs a logged-in user.
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -30,7 +39,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState('');
-  const active = LINKS.findIndex(([href]) => path.startsWith(href));
+  // Only the wide layout can fold its sidebar; phones use the bottom bar.
+  const [folded, setFolded] = useState(false);
+  const wide = path.startsWith('/closet');
+
+  useEffect(() => {
+    setFolded(localStorage.getItem('sidebar') === 'folded');
+  }, []);
 
   useEffect(() => {
     api<{ user: User }>('/auth/me')
@@ -55,6 +70,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
   }
 
+  function toggleSidebar() {
+    localStorage.setItem('sidebar', folded ? 'open' : 'folded');
+    setFolded(!folded);
+  }
+
   async function logout() {
     await api('/auth/logout', { method: 'POST' });
     router.replace('/login');
@@ -63,72 +83,101 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <UserContext.Provider value={user}>
       <ToastProvider>
+      <ConfirmProvider>
         <div className="md:flex md:min-h-screen">
-          <aside className="border-line flex items-center justify-between border-b p-4 md:sticky md:top-0 md:h-screen md:w-56 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0 md:p-5">
-            <div className="md:mb-8">
-              <Logo href="/home" />
+          <aside
+            className={`border-line md:flex md:sticky md:top-0 md:h-screen md:flex-col md:items-stretch md:justify-start md:overflow-y-auto md:border-r md:p-5 ${folded ? 'md:w-[4.5rem] md:px-3' : 'md:w-60'}`}
+          >
+            <MobileHeader
+              initial={user.displayName.slice(0, 1).toUpperCase()}
+              onLogout={logout}
+            />
+            <div
+              className={`border-line hidden items-center justify-between md:mb-5 md:flex md:border-b md:pb-5 ${folded ? 'md:flex-col md:gap-4' : ''}`}
+            >
+              {folded ? (
+                <Link href="/home" className="font-serif text-2xl">
+                  M
+                </Link>
+              ) : (
+                <Logo href="/home" />
+              )}
+              <button
+                onClick={toggleSidebar}
+                aria-label={folded ? 'Open the sidebar' : 'Fold the sidebar'}
+                title={folded ? 'Open the sidebar' : 'Fold the sidebar'}
+                className="text-muted hover:text-ink flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-lg transition-colors"
+              >
+                {folded ? '›' : '‹'}
+              </button>
             </div>
 
             {/* Bottom bar on phones, side list on larger screens. */}
-            <nav className="border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 flex border-t backdrop-blur md:static md:flex-col md:border-0 md:bg-transparent">
-              <div className="relative flex flex-1 md:flex-col">
-                {active >= 0 && (
-                  <span
-                    className="bg-soft absolute inset-x-0 top-0 hidden h-10 rounded-lg transition-transform duration-300 md:block"
-                    style={{ transform: `translateY(${active * 2.75}rem)` }}
-                  />
-                )}
-                {LINKS.map(([href, label, icon], i) => (
+            <nav className="border-line bg-surface/95 fixed inset-x-3 bottom-3 z-40 flex rounded-[2rem] border p-1.5 shadow-lg backdrop-blur md:static md:flex-col md:gap-1 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none">
+              {LINKS.map(([href, label, icon]) => {
+                const on = !!href && path.startsWith(href);
+                const look = `relative flex flex-1 flex-col items-center gap-1 rounded-3xl py-2 text-xs md:h-11 md:flex-none md:flex-row md:gap-4 md:rounded-xl md:px-4 md:text-sm ${folded ? 'md:justify-center md:px-0' : ''}`;
+                const inside = (
+                  <>
+                    <Icon name={icon} className="h-5 w-5" />
+                    <span className={folded ? 'md:hidden' : ''}>{label}</span>
+                  </>
+                );
+                if (!href) {
+                  return (
+                    <span key={label} title={`${label}: coming soon`} className={`text-muted max-md:hidden ${look} cursor-default opacity-60`}>
+                      {inside}
+                      {!folded && <span className="ml-auto text-[10px]">Soon</span>}
+                    </span>
+                  );
+                }
+                return (
                   <Link
                     key={href}
                     href={href}
-                    aria-current={i === active ? 'page' : undefined}
-                    className="text-muted hover:text-ink aria-[current=page]:text-ink relative flex flex-1 flex-col items-center gap-1 py-2 text-xs transition-colors aria-[current=page]:font-medium md:mb-1 md:h-10 md:flex-none md:flex-row md:gap-3 md:px-3 md:text-sm"
+                    aria-current={on ? 'page' : undefined}
+                    className={`text-muted hover:text-ink aria-[current=page]:bg-button aria-[current=page]:text-button-ink transition-colors aria-[current=page]:font-medium ${href === '/profile' ? 'md:hidden' : ''} ${look}`}
+                    title={label}
+                    // The menu opens the whole wardrobe; only coming back
+                    // from an item keeps the search.
+                    onClick={href === '/wardrobe' ? resetWardrobeView : undefined}
                   >
-                    <Icon
-                      name={icon}
-                      className={`h-5 w-5 transition-transform md:h-4 md:w-4 ${i === active ? 'text-accent scale-110' : ''}`}
-                    />
-                    {label}
+                    {inside}
                   </Link>
-                ))}
-              </div>
-              <div className="hidden md:block">
-                {LATER.map((label) => (
-                  <span
-                    key={label}
-                    className="text-muted flex justify-between px-3 py-2 text-sm opacity-60"
-                  >
-                    {label}
-                    <span className="text-[10px]">Coming soon</span>
-                  </span>
-                ))}
-              </div>
+                );
+              })}
             </nav>
 
-            <div className="flex items-center gap-3 text-sm md:mt-auto">
-              <span className="bg-button text-button-ink flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium">
-                {user.displayName.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="mr-auto hidden truncate md:inline">
-                {user.displayName}
-              </span>
-              <ThemeToggle />
-              <button
-                onClick={logout}
-                className="text-muted hover:text-ink cursor-pointer text-xs transition-colors"
-              >
-                Log out
-              </button>
-            </div>
+            {!folded && (
+              <div className="border-line mt-5 hidden shrink-0 border-t pt-5 md:block">
+                <div className="border-line bg-surface relative overflow-hidden rounded-2xl border p-4">
+                  <img src="/wardrobe-bg.webp" alt="" aria-hidden className="absolute top-0 right-0 h-28 w-32 object-cover object-[18%_20%] [mask-image:linear-gradient(to_bottom_left,black_40%,transparent_75%)]" />
+                  <p className="relative mt-12 font-serif">Your</p>
+                  <p className="relative font-serif text-xl">3D Closet</p>
+                  <p className="text-muted relative mt-1 text-xs">Explore your wardrobe in 3D</p>
+                  <Link href="/closet" className="btn relative mt-3 !rounded-full !py-2">
+                    Open Closet →
+                  </Link>
+                </div>
+              </div>
+            )}
           </aside>
-          <main className="mx-auto w-full max-w-5xl flex-1 p-5 pb-24 md:p-8">
+          <main
+            className={`mx-auto w-full min-w-0 flex-1 ${wide ? 'p-0 pb-[5.5rem] md:p-0' : `p-5 pb-28 md:p-8 ${path === '/wardrobe' || path === '/outfits' ? 'max-w-[100rem]' : 'max-w-5xl'}`}`}
+          >
+            {/* The wardrobe puts these beside its own search box. */}
+            {!wide && path !== '/wardrobe' && (
+              <div className="mb-2 hidden justify-end md:flex">
+                <AccountActions />
+              </div>
+            )}
             {/* The key restarts the animation on every page change. */}
             <div key={path} className="rise">
               {children}
             </div>
           </main>
         </div>
+      </ConfirmProvider>
       </ToastProvider>
     </UserContext.Provider>
   );

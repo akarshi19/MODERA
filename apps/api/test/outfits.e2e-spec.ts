@@ -99,4 +99,50 @@ describe('Outfits (e2e)', () => {
     await server().delete(url).set(ben).expect(404);
     await server().delete(url).set(asha).expect(204);
   });
+
+  it('rates an outfit the person made, and learns their taste', async () => {
+    const dev = await register('dev@example.com');
+    const eli = await register('eli2@example.com');
+    const ids: string[] = [];
+    for (const [categoryId, colors] of [
+      [4, ['navy']],
+      [7, ['blue']],
+    ] as const) {
+      const made = await server()
+        .post('/api/v1/wardrobe/items')
+        .set(dev)
+        .send({ name: `Piece ${categoryId}`, categoryId, colors })
+        .expect(201);
+      ids.push(made.body.id);
+    }
+    const rate = (who: { Authorization: string }, itemIds: string[]) =>
+      server()
+        .post('/api/v1/outfits/rate')
+        .set(who)
+        .send({ itemIds, occasion: 'casual' });
+
+    // Nobody else's items, and nothing without a login.
+    await rate(eli, ids).expect(404);
+    await server().post('/api/v1/outfits/rate').send({ itemIds: ids }).expect(401);
+
+    const rated = (await rate(dev, ids).expect(200)).body;
+    expect(rated.score).toBeGreaterThan(0);
+    expect(rated.verdict).toBeTruthy();
+    // No shoes in this outfit, so the stylist says so.
+    expect(rated.tips.join(' ')).toContain('Add shoes');
+
+    // Liking it teaches the stylist; it shows up in the saved list and taste.
+    const saved = await server()
+      .post('/api/v1/outfits')
+      .set(dev)
+      .send({ itemIds: ids, reaction: 1 })
+      .expect(201);
+    const list = await server().get('/api/v1/outfits').set(dev).expect(200);
+    expect(list.body[0].stylist.verdict).toBeTruthy();
+    const taste = (await server().get('/api/v1/outfits/taste').set(dev).expect(200)).body;
+    expect(taste.rated).toBe(1);
+    expect(taste.likedColors).toEqual(expect.arrayContaining(['navy']));
+    expect((await server().get('/api/v1/outfits/taste').set(eli).expect(200)).body.rated).toBe(0);
+    await server().delete(`/api/v1/outfits/${saved.body.id}`).set(dev).expect(204);
+  });
 });

@@ -16,6 +16,8 @@ const envSchema = z.object({
   ALLOW_REGISTRATION: z.stringbool().default(true),
   // Where photos are kept, relative to the folder the API runs in.
   STORAGE_DIR: z.string().min(1).default('uploads'),
+  // Where the background-removal model is kept once downloaded.
+  MODEL_DIR: z.string().min(1).default('models'),
 });
 
 export type Env = z.infer<typeof envSchema>;

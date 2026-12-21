@@ -1,0 +1,1 @@
+ALTER TABLE "wardrobe_items" ADD COLUMN "image_processed" boolean DEFAULT false NOT NULL;

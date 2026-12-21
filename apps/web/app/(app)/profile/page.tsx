@@ -5,10 +5,12 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { Skeletons, useToast } from '@/components/motion';
 import { api, COLORS, messageOf } from '@/lib/api';
 import { useUser } from '../layout';
+import { Select } from '@/components/select';
 
 interface Profile {
   heightIn: number | null;
   bodyShape: string | null;
+  // Any of fitted, regular, relaxed, joined by commas.
   fitPreference: string | null;
   skinTone: string | null;
   undertone: string | null;
@@ -23,6 +25,7 @@ interface Profile {
 
 const STEPS = ['Basics', 'Style', 'Lifestyle', 'Review'];
 const SHAPES = ['hourglass', 'pear', 'apple', 'rectangle', 'inverted triangle'];
+const FITS = ['fitted', 'regular', 'relaxed'];
 const TONES = ['fair', 'light', 'medium', 'olive', 'tan', 'deep'];
 const STYLES = [
   'classic',
@@ -113,6 +116,7 @@ export default function ProfilePage() {
         ? profile[key].filter((v) => v !== option)
         : [...profile[key], option],
     );
+  const fits = profile.fitPreference ? profile.fitPreference.split(',') : [];
   const last = step === STEPS.length - 1;
 
   async function submit(event: FormEvent) {
@@ -153,7 +157,7 @@ export default function ProfilePage() {
   ) => (
     <label className="text-sm">
       {label}
-      <select
+      <Select
         className="field mt-1 capitalize"
         value={profile[key] ?? ''}
         onChange={(e) => set(key, e.target.value || null)}
@@ -162,14 +166,14 @@ export default function ProfilePage() {
         {options.map((option) => (
           <option key={option}>{option}</option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 
   const summary: [string, string | number | null][] = [
     ['Height', profile.heightIn && heightLabel(Math.round(profile.heightIn))],
     ['Body shape', profile.bodyShape],
-    ['Fit', profile.fitPreference],
+    ['Fit', fits.join(', ')],
     ['Skin tone', profile.skinTone],
     ['Undertone', profile.undertone],
     ['Styles', profile.preferredStyles.join(', ')],
@@ -211,12 +215,14 @@ export default function ProfilePage() {
 
         <form onSubmit={submit} className="card max-w-xl p-5">
           {/* The key restarts the animation for every step. */}
-          <div key={step} className="rise flex flex-col gap-4">
+          {/* Above the buttons below it, so an open list is not covered by them. */}
+          <div key={step} className="rise relative z-10 flex flex-col gap-4">
             {step === 0 && (
               <>
                 <label className="text-sm">
                   Height (feet.inches)
-                  <select
+                  <Select
+                    ordered
                     className="field mt-1"
                     value={
                       profile.heightIn === null
@@ -236,14 +242,20 @@ export default function ProfilePage() {
                         {heightLabel(inches)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 {select('bodyShape', 'Body shape', SHAPES)}
-                {select('fitPreference', 'Fit preference', [
-                  'fitted',
-                  'regular',
-                  'relaxed',
-                ])}
+                <Choices
+                  label="Fit preference (choose any)"
+                  options={FITS}
+                  value={fits}
+                  onToggle={(fit) =>
+                    set(
+                      'fitPreference',
+                      FITS.filter((f) => (f === fit ? !fits.includes(f) : fits.includes(f))).join(',') || null,
+                    )
+                  }
+                />
                 {select('skinTone', 'Skin tone', TONES)}
                 {select('undertone', 'Undertone', ['warm', 'cool', 'neutral'])}
               </>

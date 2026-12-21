@@ -1,0 +1,1 @@
+ALTER TABLE "wardrobe_items" ADD COLUMN "dress_length" text;

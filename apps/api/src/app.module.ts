@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from './config/config.module.js';
+import { CutoutModule } from './cutout/cutout.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ProfileModule } from './profile/profile.js';
@@ -14,6 +15,7 @@ import { WardrobeModule } from './wardrobe/wardrobe.module.js';
     HealthModule,
     AuthModule,
     WardrobeModule,
+    CutoutModule,
     OutfitsModule,
     ProfileModule,
   ],
